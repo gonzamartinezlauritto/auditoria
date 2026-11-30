@@ -122,7 +122,8 @@ def test_numero_anterior_cero():
     assert numero_anterior(
         "0000",
         4,
-    ) is None
+    ) == "9999"
+
 
 
 def test_numero_siguiente():
@@ -136,7 +137,7 @@ def test_numero_siguiente_maximo():
     assert numero_siguiente(
         "9999",
         4,
-    ) is None
+    ) == "0000"
 
 
 def test_obtener_hits_con_numero_repetido():

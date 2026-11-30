@@ -1,16 +1,127 @@
+from typing import Annotated, Self
+
 from pydantic import (
+    AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
+    SecretStr,
+    StrictBool,
+    StringConstraints,
+    model_validator,
 )
 
+from pydantic_core import PydanticCustomError
+
+from app.constants.roles import OPERADOR, ROLES_VALIDOS
+from app.security.password_policy import (
+    MIN_PASSWORD_LENGTH,
+    MAX_PASSWORD_LENGTH,
+)
 
 # =========================================================
-# REQUESTS
+# VALIDADORES
 # =========================================================
 
-class CrearUsuarioRequest(BaseModel):
+def validar_email(email: str) -> str:
+
+    email = email.strip().lower()
+
+    if len(email) > 150:
+        raise PydanticCustomError(
+            "email_too_long",
+            "El correo electrónico no puede superar "
+            "los 150 caracteres.",
+        )
+
+    return email
+
+
+def normalizar_rol(valor):
+
+    if isinstance(valor, str):
+        return valor.strip().lower()
+
+    return valor
+
+
+def validar_rol(rol: str) -> str:
+
+    if rol not in ROLES_VALIDOS:
+        raise PydanticCustomError(
+            "invalid_role",
+            "Rol inválido. Valores permitidos: "
+            f"{', '.join(sorted(ROLES_VALIDOS))}.",
+        )
+
+    return rol
+
+
+# =========================================================
+# TIPOS PERSONALIZADOS
+# =========================================================
+
+Username = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=3,
+        max_length=100,
+    ),
+]
+
+
+NombreUsuario = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=2,
+        max_length=150,
+    ),
+]
+
+
+EmailUsuario = Annotated[
+    EmailStr,
+    AfterValidator(validar_email),
+]
+
+
+RolUsuario = Annotated[
+    str,
+    BeforeValidator(normalizar_rol),
+    AfterValidator(validar_rol),
+]
+
+
+PasswordUsuario = Annotated[
+    SecretStr,
+    Field(
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+    ),
+]
+
+# =========================================================
+# MODELO BASE PARA REQUESTS
+# =========================================================
+
+class UsuarioRequestBase(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        hide_input_in_errors=True,
+    )
+
+
+# =========================================================
+# CREAR USUARIO
+# =========================================================
+
+class CrearUsuarioRequest(UsuarioRequestBase):
+
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
@@ -23,34 +134,30 @@ class CrearUsuarioRequest(BaseModel):
         }
     )
 
-    username: str = Field(
-        min_length=3,
-        max_length=100,
+    username: Username = Field(
         description="Nombre de usuario único.",
         examples=["operador1"],
     )
 
-    nombre: str = Field(
-        min_length=2,
-        max_length=150,
+    nombre: NombreUsuario = Field(
         description="Nombre completo del usuario.",
         examples=["Operador Prueba"],
     )
 
-    email: EmailStr = Field(
-        description="Correo electrónico del usuario.",
+    email: EmailUsuario = Field(
+        description=(
+            "Correo electrónico del usuario. "
+            "Máximo 150 caracteres."
+        ),
         examples=["operador1@ejemplo.com"],
     )
 
-    password: str = Field(
-        min_length=8,
-        max_length=128,
+    password: PasswordUsuario = Field(
         description="Contraseña inicial del usuario.",
-        examples=["Password123"],
     )
 
-    rol: str = Field(
-        default="operador",
+    rol: RolUsuario = Field(
+        default=OPERADOR,
         description=(
             "Rol asignado al usuario. "
             "Valores permitidos: admin, operador o consulta."
@@ -59,27 +166,28 @@ class CrearUsuarioRequest(BaseModel):
     )
 
 
-class ActualizarUsuarioRequest(BaseModel):
-    username: str = Field(
-        min_length=3,
-        max_length=100,
+# =========================================================
+# ACTUALIZAR USUARIO
+# =========================================================
+
+class ActualizarUsuarioRequest(UsuarioRequestBase):
+
+    username: Username = Field(
         description="Nombre de usuario.",
         examples=["operador1"],
     )
 
-    nombre: str = Field(
-        min_length=2,
-        max_length=150,
+    nombre: NombreUsuario = Field(
         description="Nombre completo.",
         examples=["Operador Actualizado"],
     )
 
-    email: EmailStr = Field(
+    email: EmailUsuario = Field(
         description="Correo electrónico.",
         examples=["operador1@ejemplo.com"],
     )
 
-    rol: str = Field(
+    rol: RolUsuario = Field(
         description=(
             "Rol asignado. "
             "Valores permitidos: admin, operador o consulta."
@@ -88,11 +196,14 @@ class ActualizarUsuarioRequest(BaseModel):
     )
 
 
-class EditarUsuarioRequest(BaseModel):
-    username: str | None = Field(
+# =========================================================
+# EDITAR USUARIO PARCIALMENTE
+# =========================================================
+
+class EditarUsuarioRequest(UsuarioRequestBase):
+
+    username: Username | None = Field(
         default=None,
-        min_length=3,
-        max_length=100,
         description=(
             "Nuevo nombre de usuario. "
             "Si no se envía, se conserva el actual."
@@ -100,10 +211,8 @@ class EditarUsuarioRequest(BaseModel):
         examples=["operador_editado"],
     )
 
-    nombre: str | None = Field(
+    nombre: NombreUsuario | None = Field(
         default=None,
-        min_length=2,
-        max_length=150,
         description=(
             "Nuevo nombre completo. "
             "Si no se envía, se conserva el actual."
@@ -111,7 +220,7 @@ class EditarUsuarioRequest(BaseModel):
         examples=["Operador Editado"],
     )
 
-    email: EmailStr | None = Field(
+    email: EmailUsuario | None = Field(
         default=None,
         description=(
             "Nuevo correo electrónico. "
@@ -120,7 +229,7 @@ class EditarUsuarioRequest(BaseModel):
         examples=["operador_editado@ejemplo.com"],
     )
 
-    rol: str | None = Field(
+    rol: RolUsuario | None = Field(
         default=None,
         description=(
             "Nuevo rol del usuario. "
@@ -130,18 +239,35 @@ class EditarUsuarioRequest(BaseModel):
         examples=["admin"],
     )
 
+    @model_validator(mode="after")
+    def validar_campos_enviados(self) -> Self:
 
-class CambiarPasswordRequest(BaseModel):
-    nueva_password: str = Field(
-        min_length=8,
-        max_length=128,
-        description="Nueva contraseña del usuario.",
-        examples=["NuevaPassword123"],
-    )
+        if not self.model_fields_set:
+            raise PydanticCustomError(
+                "empty_update",
+                "Debe enviar al menos un campo "
+                "para actualizar el usuario.",
+            )
+
+        for campo in self.model_fields_set:
+
+            if getattr(self, campo) is None:
+                raise PydanticCustomError(
+                    "null_field_not_allowed",
+                    "Los campos enviados no pueden "
+                    "contener valores nulos.",
+                )
+
+        return self
 
 
-class CambiarEstadoRequest(BaseModel):
-    activo: bool = Field(
+# =========================================================
+# CAMBIO DE ESTADO
+# =========================================================
+
+class CambiarEstadoRequest(UsuarioRequestBase):
+
+    activo: StrictBool = Field(
         description=(
             "Estado del usuario. "
             "true = activo, false = inactivo."
@@ -151,13 +277,14 @@ class CambiarEstadoRequest(BaseModel):
 
 
 # =========================================================
-# RESPONSES
+# RESPONSE - USUARIO
 # =========================================================
 
 class UsuarioResponse(BaseModel):
+
     id: int
     username: str
-    nombre: str
+    nombre: str | None
     email: str
     rol: str
     activo: bool
@@ -176,7 +303,12 @@ class UsuarioResponse(BaseModel):
     )
 
 
+# =========================================================
+# RESPONSE - MENSAJE
+# =========================================================
+
 class MensajeResponse(BaseModel):
+
     message: str
 
     model_config = ConfigDict(
@@ -193,9 +325,10 @@ class MensajeResponse(BaseModel):
 # =========================================================
 
 class CurrentUser(BaseModel):
+
     id: int
     username: str
-    nombre: str
+    nombre: str | None
     email: str
     rol: str
     activo: bool

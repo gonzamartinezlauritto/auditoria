@@ -12,7 +12,6 @@ from app.constants.roles import ADMIN
 from app.docs.users_docs import (
     ACTUALIZAR_USUARIO_DOCS,
     CAMBIAR_ESTADO_DOCS,
-    CAMBIAR_PASSWORD_DOCS,
     CREAR_USUARIO_DOCS,
     EDITAR_USUARIO_PARCIAL_DOCS,
     ELIMINAR_USUARIO_DOCS,
@@ -24,7 +23,6 @@ from app.docs.users_docs import (
 from app.schemas.user_schema import (
     ActualizarUsuarioRequest,
     CambiarEstadoRequest,
-    CambiarPasswordRequest,
     CrearUsuarioRequest,
     CurrentUser,
     EditarUsuarioRequest,
@@ -40,7 +38,6 @@ from app.security.dependencies import (
 from app.services.user_service import (
     actualizar_usuario,
     cambiar_estado_usuario,
-    cambiar_password,
     crear_usuario,
     editar_usuario_parcial,
     eliminar_usuario,
@@ -81,7 +78,7 @@ def obtener_perfil(
 
 
 # =========================================================
-# CREAR
+# CREAR USUARIO
 # =========================================================
 
 @router.post(
@@ -101,13 +98,13 @@ def crear(
         username=data.username,
         nombre=data.nombre,
         email=data.email,
-        password=data.password,
+        password=data.password.get_secret_value(),
         rol=data.rol,
     )
 
 
 # =========================================================
-# LISTAR
+# LISTAR USUARIOS
 # =========================================================
 
 @router.get(
@@ -125,7 +122,7 @@ def listar(
 
 
 # =========================================================
-# OBTENER POR ID
+# OBTENER USUARIO POR ID
 # =========================================================
 
 @router.get(
@@ -148,7 +145,7 @@ def obtener(
     ],
 ):
     return obtener_usuario_por_id(
-        usuario_id,
+        usuario_id=usuario_id,
     )
 
 
@@ -221,37 +218,7 @@ def editar_parcial(
 
 
 # =========================================================
-# CAMBIAR PASSWORD
-# =========================================================
-
-@router.patch(
-    "/{usuario_id}/password",
-    response_model=MensajeResponse,
-    **CAMBIAR_PASSWORD_DOCS,
-)
-def actualizar_password(
-    usuario_id: Annotated[
-        int,
-        Path(
-            gt=0,
-            description="ID del usuario.",
-            examples=[2],
-        ),
-    ],
-    data: CambiarPasswordRequest,
-    _usuario_actual: Annotated[
-        CurrentUser,
-        Depends(require_role(ADMIN)),
-    ],
-):
-    return cambiar_password(
-        usuario_id=usuario_id,
-        nueva_password=data.nueva_password,
-    )
-
-
-# =========================================================
-# CAMBIAR ESTADO
+# CAMBIAR ESTADO DEL USUARIO
 # =========================================================
 
 @router.patch(
@@ -281,7 +248,7 @@ def actualizar_estado(
 
 
 # =========================================================
-# ELIMINAR
+# ELIMINAR USUARIO
 # =========================================================
 
 @router.delete(
@@ -304,5 +271,5 @@ def eliminar(
     ],
 ):
     return eliminar_usuario(
-        usuario_id,
+        usuario_id=usuario_id,
     )
