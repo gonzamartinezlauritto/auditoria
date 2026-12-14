@@ -1,6 +1,11 @@
 
+from fastapi import HTTPException
+
 from app.database import get_connection
-from app.repositories.cupones_repository import obtener_cupones
+from app.repositories.cupones_repository import (
+    obtener_cupones,
+    LimiteConsultaCuponesError,
+)
 
 
 def listar_cupones(
@@ -16,7 +21,12 @@ def listar_cupones(
     codigo_extracto: int | None = None,
     solo_ganadores: bool = False,
     anulados: bool = False,
+    sin_paginacion: bool = False,
 ) -> dict:
+    """
+    Consulta cupones aplicando los filtros solicitados,
+    con paginación opcional y control de consultas masivas.
+    """
 
     conn = get_connection()
 
@@ -35,7 +45,14 @@ def listar_cupones(
             codigo_extracto=codigo_extracto,
             solo_ganadores=solo_ganadores,
             anulados=anulados,
+            sin_paginacion=sin_paginacion,
         )
+
+    except LimiteConsultaCuponesError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
 
     finally:
         conn.close()
