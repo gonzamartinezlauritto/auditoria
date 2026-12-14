@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.constants.roles import ADMIN, OPERADOR, CONSULTA
 from app.security.dependencies import require_role
 from app.services.cupones_service import listar_cupones
-
+from app.docs.cupones_docs import CONSULTAR_CUPONES_DOCS
 
 router = APIRouter(
     prefix="/cupones",
@@ -41,7 +41,10 @@ def convertir_fecha(valor: int, campo: str):
         )
 
 
-@router.get("")
+@router.get(
+        "",
+    **CONSULTAR_CUPONES_DOCS,
+)
 def consultar_cupones(
     fecha_desde: int | None = Query(
         None,
@@ -102,22 +105,23 @@ def consultar_cupones(
     ),
     anulados: bool = Query(
         False,
-        description="Mostrar cupones anulados",
+        description="Mostrar solamente cupones anulados",
+    ),
+    sin_paginacion: bool = Query(
+        False,
+        description="Consultar todos los cupones coincidentes",
     ),
 ):
     # --------------------------------------------------
     # 1. VALIDAR FECHA OBLIGATORIA
     # --------------------------------------------------
 
-    # Compatibilidad con consultas anteriores.
     if fecha_desde is None and fecha is None:
         raise HTTPException(
             status_code=422,
             detail="Debe informar fecha_desde",
         )
 
-    # Si se informan ambos parámetros,
-    # deben tener el mismo valor.
     if fecha_desde is not None and fecha is not None:
         if fecha_desde != fecha:
             raise HTTPException(
@@ -152,7 +156,6 @@ def consultar_cupones(
         else desde
     )
 
-    # La fecha final no puede ser anterior a la inicial.
     if hasta < desde:
         raise HTTPException(
             status_code=422,
@@ -173,23 +176,48 @@ def consultar_cupones(
         )
 
     # --------------------------------------------------
-    # 3. VALIDAR FILTRO DE ANULADOS
+    # 3. VALIDAR COMBINACIÓN DE FILTROS
     # --------------------------------------------------
 
-    # Todavía no se confirmó cómo identificar
-    # los cupones anulados en la base de datos.
-    # Evitamos devolver un error 500.
-    if anulados:
+    # Un cupón anulado no debe considerarse ganador.
+    if anulados and solo_ganadores:
         raise HTTPException(
             status_code=422,
             detail=(
-                "El filtro de cupones anulados "
-                "todavía no está disponible"
+                "No se puede consultar cupones anulados "
+                "y ganadores simultaneamente"
             ),
         )
 
     # --------------------------------------------------
-    # 4. CONSULTAR CUPONES
+    # 4. VALIDAR CONSULTAS SIN PAGINACIÓN
+    # --------------------------------------------------
+
+    if sin_paginacion:
+
+        # Evitar consultas masivas sin filtros específicos.
+        if agencia is None and numero_cupon is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Para consultar sin paginacion debe "
+                    "informar agencia o numero_cupon"
+                ),
+            )
+
+        # Una consulta sin paginación no admite
+        # desplazamientos entre páginas.
+        if pagina != 1:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "La consulta sin paginacion "
+                    "no admite paginas superiores a 1"
+                ),
+            )
+
+    # --------------------------------------------------
+    # 5. CONSULTAR CUPONES
     # --------------------------------------------------
 
     return listar_cupones(
@@ -205,4 +233,5 @@ def consultar_cupones(
         codigo_extracto=codigo_extracto,
         solo_ganadores=solo_ganadores,
         anulados=anulados,
+        sin_paginacion=sin_paginacion,
     )
