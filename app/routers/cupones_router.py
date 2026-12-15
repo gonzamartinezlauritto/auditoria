@@ -6,8 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.constants.roles import ADMIN, OPERADOR, CONSULTA
 from app.security.dependencies import require_role
-from app.services.cupones_service import listar_cupones
-from app.docs.cupones_docs import CONSULTAR_CUPONES_DOCS
+from app.services.cupones_service import (
+    listar_cupones,
+    consultar_detalle_cupon,
+)
+from app.docs.cupones_docs import (
+    CONSULTAR_CUPONES_DOCS,
+    CONSULTAR_DETALLE_CUPON_DOCS,
+)
 
 router = APIRouter(
     prefix="/cupones",
@@ -234,4 +240,68 @@ def consultar_cupones(
         solo_ganadores=solo_ganadores,
         anulados=anulados,
         sin_paginacion=sin_paginacion,
+    )
+
+@router.get(
+    "/detalle",
+    **CONSULTAR_DETALLE_CUPON_DOCS,
+)
+def obtener_detalle_cupon(
+    fecha_sorteo: int = Query(
+        ...,
+        description="Fecha del sorteo en formato AAAAMMDD",
+    ),
+    turno: Literal["PV", "PR", "M", "V", "N"] = Query(
+        ...,
+        description="Turno del sorteo",
+    ),
+    agencia: int = Query(
+        ...,
+        ge=0,
+        description="Código de agencia",
+    ),
+    subagencia: int = Query(
+        ...,
+        ge=0,
+        description="Código de subagencia",
+    ),
+    maquina: int = Query(
+        ...,
+        ge=0,
+        description="Número de máquina",
+    ),
+    numero_cupon: int = Query(
+        ...,
+        ge=0,
+        description="Número de cupón",
+    ),
+    estado: Literal["N", "A"] = Query(
+        ...,
+        description="Estado del cupón: N normal, A anulado",
+    ),
+) -> dict:
+
+    # --------------------------------------------------
+    # 1. VALIDAR FECHA DEL SORTEO
+    # --------------------------------------------------
+
+    fecha_validada = convertir_fecha(
+        fecha_sorteo,
+        "fecha_sorteo",
+    )
+
+    # --------------------------------------------------
+    # 2. CONSULTAR DETALLE DEL CUPÓN
+    # --------------------------------------------------
+
+    return consultar_detalle_cupon(
+        fecha_sorteo=int(
+            fecha_validada.strftime("%Y%m%d")
+        ),
+        turno=turno,
+        agencia=agencia,
+        subagencia=subagencia,
+        maquina=maquina,
+        numero_cupon=numero_cupon,
+        estado=estado,
     )

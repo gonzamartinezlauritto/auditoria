@@ -508,3 +508,203 @@ def obtener_cupones(
         "hay_mas": hay_mas,
         "cupones": registros,
     }
+
+def obtener_detalle_cupon(
+    conn: connection,
+    fecha_sorteo: int,
+    turno: str,
+    agencia: int,
+    subagencia: int,
+    maquina: int,
+    numero_cupon: int,
+    estado: str,
+) -> dict | None:
+
+    """
+    Recupera los registros originales y los premios
+    asociados a un cupón específico.
+
+    No realiza cálculos de premios ni modifica
+    registros de la base de datos.
+    """
+
+    parametros = {
+        "fecha_sorteo": fecha_sorteo,
+        "turno": turno,
+        "agencia": agencia,
+        "subagencia": subagencia,
+        "maquina": maquina,
+        "numero_cupon": numero_cupon,
+        "estado": estado,
+    }
+
+    # --------------------------------------------------
+    # 1. RECUPERAR REGISTROS ORIGINALES DEL CUPÓN
+    # --------------------------------------------------
+
+    consulta_apuestas = """
+        SELECT
+            q.id,
+            q.n_apues,
+            q.n_maqre,
+            q.n_agent,
+            q.n_subag,
+            q.n_maqui,
+            q.n_cupon,
+            q.n_linea,
+            q.n_femis,
+            q.c_hemis,
+            q.c_ecupon,
+            q.n_fsorteo,
+            q.n_codlot,
+            q.c_tsorteo,
+            q.n_alcdes,
+            q.n_alchas,
+            q.c_nroapos,
+            q.n_impapos,
+            q.n_nodef,
+            q.n_codext,
+
+            COALESCE(
+                q.es_redoblona_base,
+                false
+            ) AS es_redoblona_base,
+
+            COALESCE(
+                q.es_redoblona_detalle,
+                false
+            ) AS es_redoblona_detalle,
+
+            q.linea_base_id,
+            q.redoblona_grupo,
+
+            e.nombre_extracto,
+            e.provincia
+
+        FROM quiniela_exp q
+
+        LEFT JOIN extractos e
+            ON e.codigo_extracto = q.n_codext
+
+        WHERE q.n_fsorteo = %(fecha_sorteo)s
+          AND TRIM(q.c_tsorteo) = %(turno)s
+          AND q.n_agent = %(agencia)s
+          AND q.n_subag = %(subagencia)s
+          AND q.n_maqui = %(maquina)s
+          AND q.n_cupon = %(numero_cupon)s
+          AND q.c_ecupon = %(estado)s
+          AND COALESCE(q.n_nodef, 0) <> 1
+
+        ORDER BY
+            q.n_codext,
+            q.n_linea,
+            q.id
+    """
+
+    # --------------------------------------------------
+    # 2. EJECUCIÓN CONTROLADA
+    # --------------------------------------------------
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            "SET LOCAL statement_timeout = '30s'"
+        )
+
+    with conn.cursor(
+        cursor_factory=RealDictCursor
+    ) as cur:
+
+        cur.execute(
+            consulta_apuestas,
+            parametros,
+        )
+
+        apuestas = [
+            dict(fila)
+            for fila in cur.fetchall()
+        ]
+
+    # --------------------------------------------------
+    # 3. VALIDAR EXISTENCIA DEL CUPÓN
+    # --------------------------------------------------
+
+    if not apuestas:
+        return None
+
+    # --------------------------------------------------
+    # 4. RECUPERAR PREMIOS ASOCIADOS
+    # --------------------------------------------------
+
+    premios = []
+
+    if estado == "N":
+
+        ids_apuestas = [
+            apuesta["id"]
+            for apuesta in apuestas
+        ]
+
+        consulta_premios = """
+            SELECT
+                p.id AS premio_id,
+                p.quiniela_exp_id,
+                p.quiniela_exp_id_redoblona,
+                p.fecha_sorteo,
+                p.codigo_extracto,
+                p.numero_apostado,
+                p.numero_resultado,
+                p.orden_resultado,
+                p.cifras_acertadas,
+                p.importe_apostado,
+                p.multiplicador,
+                p.premio_base_redoblona,
+                p.premio_total,
+                p.tipo_jugada
+
+            FROM premios p
+
+            INNER JOIN quiniela_exp q
+                ON q.id = p.quiniela_exp_id
+               AND q.n_fsorteo = p.fecha_sorteo
+               AND q.n_codext = p.codigo_extracto
+
+            WHERE p.quiniela_exp_id = ANY(
+                %(ids_apuestas)s::bigint[]
+            )
+
+              AND p.fecha_sorteo = %(fecha_sorteo)s
+              AND p.premio_total > 0
+
+            ORDER BY
+                p.codigo_extracto,
+                q.n_linea,
+                p.id
+        """
+
+        with conn.cursor(
+            cursor_factory=RealDictCursor
+        ) as cur:
+
+            cur.execute(
+                consulta_premios,
+                {
+                    "ids_apuestas": ids_apuestas,
+                    "fecha_sorteo": fecha_sorteo,
+                },
+            )
+
+            premios = [
+                dict(fila)
+                for fila in cur.fetchall()
+            ]
+
+    # --------------------------------------------------
+    # 5. DEVOLVER INFORMACIÓN ORIGINAL
+    # --------------------------------------------------
+
+    return {
+        "apuestas": apuestas,
+        "premios": premios,
+    }
+
