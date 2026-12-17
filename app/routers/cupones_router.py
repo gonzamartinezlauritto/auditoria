@@ -199,28 +199,14 @@ def consultar_cupones(
     # 4. VALIDAR CONSULTAS SIN PAGINACIÓN
     # --------------------------------------------------
 
-    if sin_paginacion:
-
-        # Evitar consultas masivas sin filtros específicos.
-        if agencia is None and numero_cupon is None:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Para consultar sin paginacion debe "
-                    "informar agencia o numero_cupon"
-                ),
-            )
-
-        # Una consulta sin paginación no admite
-        # desplazamientos entre páginas.
-        if pagina != 1:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "La consulta sin paginacion "
-                    "no admite paginas superiores a 1"
-                ),
-            )
+    if sin_paginacion and pagina != 1:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "La consulta sin paginacion "
+                "no admite paginas superiores a 1"
+            ),
+        )
 
     # --------------------------------------------------
     # 5. CONSULTAR CUPONES

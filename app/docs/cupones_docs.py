@@ -207,9 +207,15 @@ La consulta admite filtros por fecha, turno, agencia,
 subagencia, máquina, número de cupón, extracto,
 estado y existencia de premios.
 
-Los resultados se devuelven agrupados por cupón,
-evitando la duplicación cuando una misma apuesta
-participa en múltiples extractos.
+Los cupones se ordenan por fecha y hora de emisión
+en orden descendente, mostrando primero los más recientes.
+
+Cuando coinciden la fecha y hora de emisión, se utilizan
+los identificadores del cupón como criterios secundarios,
+garantizando un orden determinista de los resultados.
+
+Este ordenamiento se aplica tanto a las consultas
+paginadas como a las consultas sin paginación.
 
 ---
 
@@ -223,7 +229,7 @@ El endpoint admite dos modalidades de consulta.
 | pagina | Desde 1 | Debe ser 1 |
 | limite | Entre 1 y 100 | No limita los resultados |
 | Máximo por respuesta | 100 | 10.000 |
-| Agencia o cupón obligatorio | No | Sí |
+| Agencia o cupón obligatorio | No | No |
 
 ### 1.1. Consulta con paginación
 
@@ -272,14 +278,19 @@ de seguridad establecido.
 Para utilizar esta modalidad:
 
 - Informar `sin_paginacion=true`.
-- Informar al menos `agencia` o `numero_cupon`.
-- El parámetro `pagina` debe ser 1.
+- Informar `fecha_desde` o el parámetro compatible `fecha`.
+- No es obligatorio informar agencia, subagencia,
+  máquina, número de cupón, turno ni código de extracto.
+- El parámetro `pagina` debe ser 1, que es su valor
+  predeterminado.
 - El parámetro `limite` no limita los resultados,
   aunque conserva su validación de 1 a 100.
 - El máximo permitido es de 10.000 cupones.
 - Si se supera el máximo, se devuelve HTTP 422.
 - No se devuelven resultados parciales por superar
   dicho máximo.
+- Los resultados se ordenan por fecha y hora de
+  emisión descendente.
 
 **Ejemplo: todos los cupones de una agencia**
 
@@ -292,6 +303,13 @@ GET /cupones?fecha_desde=20261021&turno=PV&agencia=97&sin_paginacion=true
 ```http
 GET /cupones?fecha_desde=20261021&numero_cupon=110&sin_paginacion=true
 ```
+
+**Ejemplo: consulta sin filtros adicionales**
+
+```http
+GET /cupones?fecha_desde=20261021&sin_paginacion=true
+```
+
 
 ### 1.3. Ejemplo real de ambas modalidades
 
@@ -778,12 +796,6 @@ El endpoint devuelve HTTP 422 en los siguientes casos:
   agencia ni número de cupón.
 - Se solicita una página distinta de 1 sin paginación.
 - Se supera el máximo de 10.000 cupones sin paginación.
-
-### Ejemplo inválido: consulta masiva sin filtros
-
-```http
-GET /cupones?fecha_desde=20261021&sin_paginacion=true
-```
 
 ### Ejemplo inválido: combinación de estados
 

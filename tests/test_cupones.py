@@ -870,10 +870,6 @@ def test_importes_filtrados_por_extracto(
         },
         {
             "sin_paginacion": True,
-            "agencia": None,
-        },
-        {
-            "sin_paginacion": True,
             "pagina": 2,
         },
     ],
@@ -977,3 +973,210 @@ def test_acceso_operador(
     )
 
     assert data["cantidad_cupones"] == 1
+    
+# =========================================================
+# ORDENAMIENTO POR FECHA Y HORA DE EMISIÓN
+# =========================================================
+
+def clave_orden_emision(cupon):
+
+    fecha = cupon["fecha_emision"]
+    hora = cupon["hora_emision"]
+
+    return (
+        fecha is not None,
+        fecha or 0,
+        hora is not None,
+        hora or "",
+    )
+
+
+def verificar_orden_emision(cupones):
+
+    claves = [
+        clave_orden_emision(cupon)
+        for cupon in cupones
+    ]
+
+    assert claves == sorted(
+        claves,
+        reverse=True,
+    ), "Los cupones no están ordenados por fecha y hora de emisión"
+
+
+def test_orden_emision_sin_paginacion(
+    listado_completo,
+):
+
+    cupones = listado_completo["cupones"]
+
+    assert len(cupones) > 1
+
+    verificar_orden_emision(cupones)
+
+
+@pytest.mark.parametrize(
+    "pagina",
+    [1, 2, 3, 4],
+)
+def test_orden_emision_con_paginacion(
+    cupones_admin_client,
+    pagina,
+):
+
+    data = consultar_cupones(
+        cupones_admin_client,
+        pagina=pagina,
+        limite=20,
+    )
+
+    assert data["cantidad_cupones"] > 0
+
+    verificar_orden_emision(
+        data["cupones"]
+    )
+
+
+def test_orden_emision_entre_paginas(
+    cupones_admin_client,
+):
+
+    primera = consultar_cupones(
+        cupones_admin_client,
+        pagina=1,
+        limite=20,
+    )
+
+    segunda = consultar_cupones(
+        cupones_admin_client,
+        pagina=2,
+        limite=20,
+    )
+
+    assert primera["cupones"]
+    assert segunda["cupones"]
+
+    cupones = (
+        primera["cupones"]
+        + segunda["cupones"]
+    )
+
+    verificar_orden_emision(cupones)
+
+    verificar_sin_duplicados(cupones)
+
+
+def test_orden_emision_consistente(
+    cupones_admin_client,
+):
+
+    primera = consultar_cupones(
+        cupones_admin_client,
+        pagina=1,
+        limite=20,
+    )
+
+    segunda = consultar_cupones(
+        cupones_admin_client,
+        pagina=1,
+        limite=20,
+    )
+
+    assert primera["cupones"] == segunda["cupones"]
+
+
+# =========================================================
+# CONSULTAS SIN PAGINACIÓN SIN FILTROS OBLIGATORIOS
+# =========================================================
+
+def test_sin_paginacion_sin_agencia_ni_cupon(
+    cupones_admin_client,
+    listado_completo,
+):
+
+    data = consultar_cupones(
+        cupones_admin_client,
+        agencia=None,
+        numero_cupon=None,
+        subagencia=2,
+        sin_paginacion=True,
+    )
+
+    assert data["pagina"] == 1
+    assert data["limite"] is None
+    assert data["sin_paginacion"] is True
+    assert data["hay_mas"] is False
+
+    assert data["cantidad_cupones"] > 0
+
+    for cupon in data["cupones"]:
+
+        assert cupon["subagencia"] == 2
+        assert cupon["fecha_sorteo"] == FECHA
+        assert cupon["turno"] == TURNO
+
+    esperados = {
+        identidad_cupon(cupon)
+        for cupon in listado_completo["cupones"]
+        if cupon["subagencia"] == 2
+    }
+
+    obtenidos = {
+        identidad_cupon(cupon)
+        for cupon in data["cupones"]
+    }
+
+    assert esperados
+    assert esperados.issubset(obtenidos)
+
+    verificar_sin_duplicados(
+        data["cupones"]
+    )
+
+    verificar_orden_emision(
+        data["cupones"]
+    )
+
+
+def test_sin_paginacion_solo_fecha(
+    cupones_admin_client,
+):
+
+    # Fecha sin registros esperados.
+    # Permite verificar que ningún filtro
+    # adicional sea obligatorio.
+
+    response = cupones_admin_client.get(
+        ENDPOINT,
+        params={
+            "fecha_desde": 20000101,
+            "sin_paginacion": True,
+        },
+    )
+
+    assert response.status_code == 200, (
+        response.text
+    )
+
+    data = response.json()
+
+    assert data["pagina"] == 1
+    assert data["limite"] is None
+    assert data["sin_paginacion"] is True
+    assert data["hay_mas"] is False
+    assert data["cantidad_cupones"] == 0
+    assert data["cupones"] == []
+
+
+def test_sin_paginacion_fecha_obligatoria(
+    cupones_admin_client,
+):
+
+    response = cupones_admin_client.get(
+        ENDPOINT,
+        params={
+            "sin_paginacion": True,
+        },
+    )
+
+    verificar_error_validacion(response)
