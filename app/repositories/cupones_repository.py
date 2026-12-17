@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 from psycopg2.extensions import connection
@@ -49,16 +48,10 @@ def obtener_cupones(
             "y ganadores simultáneamente"
         )
 
-    if sin_paginacion:
-        if agencia is None and numero_cupon is None:
-            raise ValueError(
-                "Debe informar agencia o numero_cupon"
-            )
-
-        if pagina != 1:
-            raise ValueError(
-                "La consulta sin paginación requiere pagina 1"
-            )
+    if sin_paginacion and pagina != 1:
+        raise ValueError(
+            "La consulta sin paginación requiere pagina 1"
+        )
 
     # --------------------------------------------------
     # 2. PAGINACIÓN
@@ -208,12 +201,15 @@ def obtener_cupones(
         {having_sql}
 
         ORDER BY
+            fecha_emision DESC NULLS LAST,
+            hora_emision DESC NULLS LAST,
             fecha_sorteo,
             turno,
             agencia,
             subagencia,
             maquina,
-            numero_cupon
+            numero_cupon,
+            estado
 
         LIMIT %(limite_consulta)s
         OFFSET %(offset)s
@@ -509,6 +505,7 @@ def obtener_cupones(
         "cupones": registros,
     }
 
+
 def obtener_detalle_cupon(
     conn: connection,
     fecha_sorteo: int,
@@ -707,4 +704,3 @@ def obtener_detalle_cupon(
         "apuestas": apuestas,
         "premios": premios,
     }
-
