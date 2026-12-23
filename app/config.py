@@ -389,3 +389,24 @@ if INITIAL_ADMIN_ENABLED_VALUE not in (
 INITIAL_ADMIN_ENABLED = (
     INITIAL_ADMIN_ENABLED_VALUE == "true"
 )
+
+# ==========================================
+# CONSULTA DE CUPONES
+# ==========================================
+
+try:
+    MAX_CUPONES_SIN_PAGINACION = int(
+        os.getenv(
+            "MAX_CUPONES_SIN_PAGINACION", "10000"
+        )
+    )
+
+except ValueError:
+    raise RuntimeError(
+        "MAX_CUPONES_SIN_PAGINACION debe ser un entero"
+    ) from None
+
+if MAX_CUPONES_SIN_PAGINACION <= 0:
+    raise RuntimeError(
+        "MAX_CUPONES_SIN_PAGINACION debe ser mayor a cero"
+    )
