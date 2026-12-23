@@ -3,8 +3,7 @@ from decimal import Decimal
 from psycopg2.extensions import connection
 from psycopg2.extras import RealDictCursor
 
-
-MAX_CUPONES_SIN_PAGINACION = 10_000
+from app.config import MAX_CUPONES_SIN_PAGINACION
 
 
 class LimiteConsultaCuponesError(Exception):
